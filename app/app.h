@@ -66,7 +66,9 @@ typedef struct {
     int8_t vel_curve;                    /* -5..+5: the velocity curve, 0 as measured (+ harder to reach 127) */
     int8_t at_sens;                      /* -5..+5: how far a lean goes for full aftertouch, 0 as measured */
     uint8_t ble_off;                     /* Bluetooth switched off (Setup, Bluetooth page); 0, the default: on */
-    uint8_t rsv[9];                      /* room to grow */
+    int8_t tuning;                       /* -50..+50 cents: synth master tuning offset, 0 = A440 */
+    int8_t transpose;                    /* -12..+12 semitones: synth transpose, 0 = no transpose */
+    uint8_t rsv[7];                      /* room to grow */
 } project_t;
 
 extern project_t proj;

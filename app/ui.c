@@ -201,6 +201,32 @@ static uint32_t pkt3(uint32_t st, uint32_t d1, uint32_t d2) { return (st >> 4) |
 /* the onboard synth on the program shown (only there: the program goes out over MIDI when PRESETS turns) */
 static void synth_program(void) { ctl_send(pkt3(0xC0u | proj.chan, proj.program, 0), TO_SYNTH); }
 
+/* set fine tuning (RPN1) on all channels: -50 to +50 cents maps to MIDI value 32-96 (center 64) */
+/* set master tuning (RPN1) and transpose (RPN2) on all channels */
+static void set_tuning_rpn(void)
+{
+    int ch;
+    int fine_tune_val = 64 + (proj.tuning >> 1);
+    int coarse_pitch_val = 64 + proj.transpose;
+    
+    if (fine_tune_val > 127) fine_tune_val = 127;
+    if (fine_tune_val < 0) fine_tune_val = 0;
+    if (coarse_pitch_val > 127) coarse_pitch_val = 127;
+    if (coarse_pitch_val < 0) coarse_pitch_val = 0;
+    
+    for (ch = 0; ch < 16; ch++) {
+        /* set RPN1 (fine tuning): -50 to +50 cents */
+        ctl_send(pkt3(0xB0u | ch, 101u, 0u), TO_SYNTH);              /* RPN MSB = 0 */
+        ctl_send(pkt3(0xB0u | ch, 100u, 1u), TO_SYNTH);              /* RPN LSB = 1 (fine tuning) */
+        ctl_send(pkt3(0xB0u | ch, 6u, (uint32_t)fine_tune_val), TO_SYNTH);     /* Data entry MSB */
+        
+        /* set RPN2 (coarse pitch/transpose): -12 to +12 semitones */
+        ctl_send(pkt3(0xB0u | ch, 101u, 0u), TO_SYNTH);              /* RPN MSB = 0 */
+        ctl_send(pkt3(0xB0u | ch, 100u, 2u), TO_SYNTH);              /* RPN LSB = 2 (coarse pitch) */
+        ctl_send(pkt3(0xB0u | ch, 6u, (uint32_t)coarse_pitch_val), TO_SYNTH);  /* Data entry MSB */
+    }
+}
+
 static void send(uint32_t pkt, uint32_t to) { ctl_send(pkt, to); }   /* (fm1-base counts each port's messages) */
 static void play(uint32_t st, uint32_t d1, uint32_t d2) { send(pkt3(st | proj.chan, d1, d2), TO_USB | TO_BLE); }
 
@@ -462,7 +488,7 @@ static uint32_t edge_vel(uint32_t k)
 /* what a knob edits: one of these */
 enum { K_VAL0, K_VAL1, K_VAL2, K_VAL3, K_CC0, K_CC1, K_CC2, K_CC3, K_ROOT, K_SCALE, K_VEL, K_HUMAN,
        K_AMODE, K_ARATE, K_AOCT, K_ARP, K_STEPS, K_HITS, K_ROT, K_NOTE, K_CLOCK, K_SEQCH, K_MASTER, K_GLOW,
-       K_TEMPO, K_SOUND, K_SNDIN, K_TOUCH, K_CURVE, K_ATM, K_ATS, K_DEV, K_BT, K_NONE };
+       K_TEMPO, K_SOUND, K_SNDIN, K_TOUCH, K_CURVE, K_ATM, K_ATS, K_DEV, K_BT, K_TUNING, K_TRANSPOSE, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {K_VAL0, K_VAL1, K_VAL2, K_VAL3},
     {K_ROOT, K_SCALE, K_VEL, K_HUMAN},
@@ -472,9 +498,10 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {K_TEMPO, K_CLOCK, K_SEQCH, K_GLOW},
 };
 static const uint8_t TOUCH_KNOB[4] = {K_TOUCH, K_CURVE, K_ATM, K_ATS};   /* Setup's second page */
+static const uint8_t GLOBAL_KNOB[4] = {K_TUNING, K_TRANSPOSE, K_NONE, K_NONE};   /* Setup's first page (Global) */
 /* Setup's third page (FM1B_BLE): a Bluetooth MIDI device (FM1B_BLE_CENTRAL), and Bluetooth on or off */
 static const uint8_t BT_KNOB[4] = {FM1B_BLE_CENTRAL ? K_DEV : K_NONE, K_NONE, K_NONE, K_BT};
-#define SETUP_PAGES (FM1B_BLE ? 3 : 2)
+#define SETUP_PAGES (FM1B_BLE ? 4 : 3)
 /* Bluetooth in a word, for the ports, Setup and a screen reader: "off" (by the player), "stopped" (after a crash:
  * SAVE starts it), "starting", "failed", "connected" (a computer, or a device), "ready" */
 static int bt_stopped(void) { return FM1B_BLE && !proj.ble_off && plat_ble_state() == BLE_OFF; }
@@ -503,10 +530,12 @@ static int view_knob(int i)
 {
     if (fx_cc())
         return K_CC0 + i;
-    if (ui.view == V_SETUP && ui.setup_pg == 2)   /* (a device only while Bluetooth runs) */
+    if (ui.view == V_SETUP && ui.setup_pg == 3)   /* (a device only while Bluetooth runs) */
         return i == 0 && (proj.ble_off || plat_ble_state() != BLE_READY) ? K_NONE : BT_KNOB[i];
-    if (ui.view == V_SETUP && ui.setup_pg)
+    if (ui.view == V_SETUP && ui.setup_pg == 2)
         return TOUCH_KNOB[i];
+    if (ui.view == V_SETUP && ui.setup_pg == 1)
+        return GLOBAL_KNOB[i];
     return VIEW_KNOB[ui.view][i];
 }
 
@@ -545,6 +574,8 @@ static int knob_get(int k)
     case K_ATS: return proj.at_sens;
     case K_DEV: return btdev_pick();
     case K_BT: return !proj.ble_off;
+    case K_TUNING: return proj.tuning;
+    case K_TRANSPOSE: return proj.transpose;
     default: return 0;
     }
 }
@@ -562,6 +593,8 @@ static void knob_range(int k, int *lo, int *hi)
     case K_SOUND: case K_SNDIN: case K_TOUCH: case K_BT: *hi = 1; break;
     case K_DEV: *hi = btdev_count() > 1 ? btdev_count() - 1 : 0; break;
     case K_CURVE: case K_ATS: *lo = -5; *hi = 5; break;
+    case K_TUNING: *lo = -50; *hi = 50; break;
+    case K_TRANSPOSE: *lo = -12; *hi = 12; break;
     case K_ATM: *hi = NAT - 1; break;
     case K_TEMPO: *lo = 40; *hi = 240; break;
     case K_ARP: *hi = 2; break;
@@ -580,7 +613,7 @@ static void knob_name(int k, char *b)
     static const char *const N[] = {"Root", "Scale", "Velocity", "Humanize", "Mode", "Rate", "Octaves", "Arp",
                                     "Steps", "Hits", "Rotate", "Note", "Clock", "Seq ch", "MASTER", "Glow",
                                     "Tempo", "Sound", "MIDI in", "Velocity", "Curve", "Aftertouch", "AT sens", "Device",
-                                    "Bluetooth"};
+                                    "Bluetooth", "Tuning", "Transpose"};
     if (k <= K_VAL3)
         put_u(put_s(b, "CC "), proj.cc[proj.bank][k - K_VAL0]);
     else if (k <= K_CC3)
@@ -622,6 +655,22 @@ static void knob_text(int k, char *b)
         break;
     case K_ATM: put_s(b, AT_NAME[v]); break;
     case K_CURVE: case K_ATS:
+        if (v > 0)
+            put_u(put_s(b, "+"), (uint32_t)v);
+        else if (v < 0)
+            put_u(put_s(b, "-"), (uint32_t)-v);
+        else
+            put_s(b, "0");
+        break;
+    case K_TUNING:
+        if (v > 0)
+            put_u(put_s(b, "+"), (uint32_t)v);
+        else if (v < 0)
+            put_u(put_s(b, "-"), (uint32_t)-v);
+        else
+            put_s(b, "0");
+        break;
+    case K_TRANSPOSE:
         if (v > 0)
             put_u(put_s(b, "+"), (uint32_t)v);
         else if (v < 0)
@@ -693,11 +742,13 @@ static void knob_set(int k, int v)
             if (!v)
                 gm_panic();
             proj.sound = (uint8_t)(v ? SOUND_IN : SOUND_OFF);
+            set_tuning_rpn();
             break;
         case K_SNDIN:
             if (!v)
                 gm_panic();              /* notes from MIDI in may be sounding */
             proj.in_mute = (uint8_t)!v;
+            set_tuning_rpn();
             break;
         case K_TEMPO:
             if (proj.clock == CLK_EXT)
@@ -708,6 +759,8 @@ static void knob_set(int k, int v)
         case K_ATM: at_off(); proj.at_mode = (uint8_t)v; touch_apply(); break;
         case K_CURVE: proj.vel_curve = (int8_t)v; touch_apply(); break;
         case K_ATS: proj.at_sens = (int8_t)v; break;
+        case K_TUNING: proj.tuning = (int8_t)v; set_tuning_rpn(); break;
+        case K_TRANSPOSE: proj.transpose = (int8_t)v; set_tuning_rpn(); break;
         case K_DEV: btdev_choose(v); return;      /* (a choice, not a setting) */
         case K_BT:
             proj.ble_off = (uint8_t)!v;
@@ -833,12 +886,12 @@ static void button_up(int b)
     case B_SAVE:
         if (ui.save_long)
             break;                       /* held: started Bluetooth, no save */
-        if (ui.view == V_SETUP && ui.setup_pg == 2 && bt_stopped()) {   /* stopped after a crash: start it */
+        if (ui.view == V_SETUP && ui.setup_pg == 3 && bt_stopped()) {   /* stopped after a crash: start it */
             plat_ble_start();
             say("BLUETOOTH", "STARTING");
             break;
         }
-        if (FM1B_BLE_CENTRAL && ui.view == V_SETUP && ui.setup_pg == 2 && plat_ble_state() == BLE_READY &&
+        if (FM1B_BLE_CENTRAL && ui.view == V_SETUP && ui.setup_pg == 3 && plat_ble_state() == BLE_READY &&
             !proj.ble_off) {                                                /* a device: connect, or let it go */
             int ev = btdev_save();
             say(btdev_word(ev), ev == BTDEV_NO_DEVICE ? 0 : btdev_name());
@@ -1377,6 +1430,17 @@ static void draw_seq(void)
 }
 
 /* Setup's Touch page: what the keys sense, the last velocity and the pressure now */
+/* Setup's Global page: global synth settings */
+static void draw_global(void)
+{
+    char t[40], v[20];
+    cv_text(10, 2, &FONT_S, "Global", K_TEXT);
+    cv_text(10, 24, &FONT_XS, "KNOB 1: Tuning", K_DIM);
+    knob_text(K_TUNING, v);
+    put_s(put_s(t, "Tuning offset: "), v);
+    cv_text(10, 44, &FONT_S, t, K_TEXT);
+}
+
 static void draw_touch(void)
 {
     char t[40];
@@ -1475,12 +1539,16 @@ static void draw_setup(void)                     /* the settings below; what the
 {
     char t[40], *b;
     int32_t y = 24;
-    if (ui.setup_pg == 2) {
+    if (ui.setup_pg == 3) {
         draw_bt();
         return;
     }
-    if (ui.setup_pg) {
+    if (ui.setup_pg == 2) {
         draw_touch();
+        return;
+    }
+    if (ui.setup_pg == 1) {
+        draw_global();
         return;
     }
     cv_text(10, 2, &FONT_S, "MIDI", K_TEXT);
@@ -1551,17 +1619,19 @@ static void draw_main(void)
     if (ui.view == V_SOUND)
         h = hash(hash(h, gm_voices | proj.sound << 8 | proj.in_mute << 12 | (uint32_t)gm_program[proj.chan] << 16),
                  plat_cpu_pct());
-    if (ui.view == V_SETUP && ui.setup_pg == 2) {
+    if (ui.view == V_SETUP && ui.setup_pg == 3) {
         char name[21];
         int k, rssi = 0;
         h = hash(h, (uint32_t)plat_ble_device() | (uint32_t)proj.ble_off << 4 | (uint32_t)btdev_pick() << 8);
         for (k = 0; k < 4 && plat_ble_found(k, name, &rssi); k++)
             h = hash(hash_s(h, name), (uint32_t)bt_bars(rssi));
-    } else if (ui.view == V_SETUP && ui.setup_pg) {
+    } else if (ui.view == V_SETUP && ui.setup_pg >= 2) {
         uint32_t k, top = 0;
         for (k = 0; k < NKEYS; k++)
             top = at_sent[k] > top ? at_sent[k] : top;
         h = hash(hash(h, 1u | ui.last_vel << 8 | top << 16), (uint32_t)touch_live | proj.touch << 1 | proj.at_mode << 2);
+    } else if (ui.view == V_SETUP && ui.setup_pg == 1) {
+        h = hash(hash(h, (uint32_t)proj.tuning), (uint32_t)proj.transpose);
     } else if (ui.view == V_SETUP) {
         h = hash(hash(h, (uint32_t)proj.ble_off), plat_midi_count(PORT_BLE, 0) ^ plat_midi_count(PORT_BLE, 1) << 16);
         h = hash(hash(h, plat_midi_count(PORT_USB, 0) ^ plat_midi_count(PORT_USB, 1) << 16), plat_midi_count(PORT_TRS, 0));
@@ -1628,10 +1698,12 @@ static void knob_tag(char *t, int *dots, int *cur)
         *dots = NTRACKS;
         *cur = ui.track;
     } else if (ui.view == V_SETUP) {
-        if (ui.setup_pg == 2)
+        if (ui.setup_pg == 3)
             put_s(t, "BLUETOOTH");
-        else if (ui.setup_pg)
+        else if (ui.setup_pg == 2)
             put_s(t, "TOUCH");
+        else if (ui.setup_pg == 1)
+            put_s(t, "GLOBAL");
         *dots = SETUP_PAGES;
         *cur = ui.setup_pg;
     }
@@ -1653,7 +1725,7 @@ static void footer_text(const char **a, const char **b, const char **c)
     case V_SEQ: *a = "WHITE: STEPS"; *b = "SELECT, BLACK 1-4: TRACK"; *c = "5-8: MUTE"; break;
     case V_SOUND: *a = "PRESETS: THE SOUND"; *b = "MASTER: VOLUME"; break;
     default:
-        if (ui.setup_pg == 2) {
+        if (ui.setup_pg == 3) {
             *a = "SELECT: SETUP";
             if (bt_stopped())
                 *b = "SAVE: START BLUETOOTH";
@@ -1661,6 +1733,11 @@ static void footer_text(const char **a, const char **b, const char **c)
                 *b = "KNOB 1: A DEVICE";
                 *c = btdev_busy() ? "SAVE: DISCONNECT" : "SAVE: CONNECT";
             }
+            break;
+        }
+        if (ui.setup_pg == 1) {
+            *a = "SELECT: SETUP";
+            *b = "SAVE: NOW";
             break;
         }
         if (ui.setup_pg) {
@@ -1689,7 +1766,7 @@ static void draw_knobs(void)
     for (i = 0; i < 4; i++)
         h = hash(hash(h, (uint32_t)knob_get(view_knob((int)i))), proj.cc[proj.bank][i]);
     h = hash(hash(h, (uint32_t)now_touch), (uint32_t)plat_ble_state() | proj.scale << 4);
-    if (ui.view == V_SETUP && ui.setup_pg == 2)   /* the Device knob names what the scan finds */
+    if (ui.view == V_SETUP && ui.setup_pg == 3)   /* the Device knob names what the scan finds */
         h = hash(h, (uint32_t)plat_ble_device() | (uint32_t)btdev_count() << 4 | (uint32_t)view_knob(0) << 8);
     if (h == ui.sig[2])
         return;
@@ -1941,7 +2018,7 @@ static void sp_page(void)
         sp_cat(t);
         return;
     }
-    if (ui.view == V_SETUP && ui.setup_pg == 2) {
+    if (ui.view == V_SETUP && ui.setup_pg == 3) {
         int d = plat_ble_device();
         sp_cat("Bluetooth page");
         if (proj.ble_off || plat_ble_state() != BLE_READY) {
@@ -2044,9 +2121,9 @@ static void sp_screen(int all)
         sp_cat(proj.in_mute ? ". It plays the keys, not MIDI in" : ". It plays the keys and MIDI in");
         break;
     case V_SETUP:
-        if (ui.setup_pg == 2)
+        if (ui.setup_pg == 3)
             break;
-        if (ui.setup_pg) {
+        if (ui.setup_pg >= 2) {
             if (!touch_live)
                 sp_cat(". Every note plays at the velocity set on the Keys page");
             else if (ui.last_vel) {
@@ -2393,6 +2470,7 @@ void ui_init(void)
     touch_on(0);
     touch_apply();                       /* Touch as saved */
     synth_program();                     /* the saved program, which the screen shows */
+    set_tuning_rpn();                    /* apply saved tuning and transpose */
 }
 
 static void dev_scan(void);
@@ -2418,7 +2496,7 @@ void ui_frame(void)
 static void dev_scan(void)
 {
     int ev;
-    btdev_page(ui.view == V_SETUP && ui.setup_pg == 2 && !proj.ble_off);
+    btdev_page(ui.view == V_SETUP && ui.setup_pg == 3 && !proj.ble_off);
     while ((ev = btdev_event()) != BTDEV_NONE)
         if (ev == BTDEV_CONNECTED || ev == BTDEV_NO_ANSWER || ev == BTDEV_LOST)
             say(btdev_word(ev), btdev_name());
