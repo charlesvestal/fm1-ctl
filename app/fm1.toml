@@ -10,6 +10,7 @@ emu = ["midi"]                 # the emulator's MIDI ports (fm1-base's part, Web
 include = ["dsp", "dsp/eas"]
 device_include = ["dsp/eas/fm1inc"]   # <string.h> for Sonivox: the toolchain has no C library headers
 mmio_skip = ["dsp/eas/"]       # Sonivox: note, sample and table constants, not addresses
+app_smk_8enc = false           # SMK-37 with APP_SMK_8ENC: use all eight encoders, K5 becomes a normal encoder
 # the GM synth (Sonivox EAS), at -O2
 o2 = ["dsp/gm.c", "dsp/eas/eas_chorus.c", "dsp/eas/eas_chorusdata.c", "dsp/eas/eas_config.c", "dsp/eas/eas_data.c",
       "dsp/eas/eas_filter.c", "dsp/eas/eas_host_fm1.c", "dsp/eas/eas_math.c", "dsp/eas/eas_midi.c",
