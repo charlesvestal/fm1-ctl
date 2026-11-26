@@ -4,9 +4,6 @@
  * contract with fm1-base (device/unity.c, host/plat_host.c). */
 #pragma once
 #include <stdint.h>
-#if defined(PLAT_SMK37) && PLAT_SMK37
-#define APP_SMK_8ENC                    /* CTL uses all eight SMK encoders as calibrated roles */
-#endif
 #include "plat.h"
 #include "gm.h"
 
