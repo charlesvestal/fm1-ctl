@@ -1,6 +1,6 @@
 # Building Ctl
 
-CTL-1 is an app on [fm1-base](https://github.com/charlesvestal/fm1-base) (`base/`, a git submodule, with
+CTL-1 is an app on [fm1-base](https://github.com/tidelands/fm1-base) (`base/`, a git submodule, with
 felucca-bsp inside it). Clone with `--recursive`, or after cloning:
 
 ```
@@ -33,7 +33,8 @@ makes, in `app/build/`:
       https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK
   ```
 
-- Emscripten (optional, for the browser emulator) and Node.js (optional, for its test).
+- Zig (optional, for the browser emulator and the `.rfm1`) and Node.js (optional, for the emulator's tests):
+  `base/tools/setup_toolchain.sh --only zig,node` fetches fm1-base's pinned versions into `base/.toolchain/`.
 
 On Linux x86-64 the toolchain runs natively and no container is needed.
 
@@ -54,7 +55,7 @@ from the FM-1. `--no-ble`, `--host` and `--web` also work with these options. Th
 `FM1B_MODEL` environment variables are still supported.
 The SMK board layer has not yet been confirmed on hardware. The existing release workflow and web installer
 publish the FM-1 packages only; do not use them to install an SMK build. See
-[fm1-base](https://github.com/charlesvestal/fm1-base) for its SMK update and recovery instructions.
+[fm1-base](https://github.com/tidelands/fm1-base) for its SMK update and recovery instructions.
 
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`),
 `PYTHON` the Python that runs the build.
@@ -99,7 +100,7 @@ python3 base/tools/fm1_install.py app/build/ctl.fwsc
 python3 base/tools/fm1_install.py --info          # identity of the connected FM-1
 ```
 
-Installing firmware is at your own risk. Hold OCT− and OCT+ for 5 seconds for the update mode. If the FM-1 no
+Installing firmware is at your own risk. Hold REC while you switch the FM-1 on for the update mode. If the FM-1 no
 longer starts but reaches the chip's update mode (4C4A:8057 on USB), `base/bsp/tools/fm1_rescue.sh` puts stock
 firmware back from a Mac; otherwise recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter).
 
@@ -110,8 +111,8 @@ A release is built on GitHub from its tag, so anyone can check that the package 
 [`zvenson/fm1-build` at `v1`](https://github.com/zvenson/fm1-build/tree/v1) (as LOOM-8, MONK-1, X0X and Melodee do).
 The builder checks out the tagged commit, installs JieLi's Linux toolchain and the AC79 SDK at its fixed tag, runs
 `./build.sh --no-ble --release X.Y` and `./build.sh --release X.Y` (with fm1-base and felucca-bsp at the commits
-this one links) and `tests/run_tests.sh` (a failing test stops the release; the browser build's test needs
-Emscripten, which the builder does not have, and is skipped there), then signs build provenance for both packages
+this one links) and `tests/run_tests.sh` (a failing test stops the release; the browser build's tests
+use fm1-base's pinned Zig, which the workflow fetches), then signs build provenance for both packages
 and their apps: `ctl-X.Y.fwsc` and `ctl-X.Y-app.bin` (with Bluetooth), `ctl-usb-X.Y.fwsc` and `ctl-usb-X.Y-app.bin`
 (without). The Firmware Hub shows such packages as built from source.
 

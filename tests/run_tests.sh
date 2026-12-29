@@ -38,12 +38,15 @@ fi
 run host-build sh build.sh --host
 run host-build-usb sh build.sh --host --no-ble
 run host-build-smk37 env FM1B_BOARD=smk37 FM1B_MODEL=pro sh build.sh --host
-if command -v emcc >/dev/null 2>&1; then
+# the pinned Zig and Node (base/tools/setup_toolchain.sh --only zig,node), else the ones on the PATH
+[ -d base/.toolchain/node/bin ] && PATH="$PWD/base/.toolchain/node/bin:$PATH"
+if { [ -x "${ZIG:-}" ] || [ -x base/.toolchain/zig/zig ] || command -v zig >/dev/null 2>&1; } &&
+   command -v node >/dev/null 2>&1; then
     run emu sh -c "sh build.sh --web && node tests/host/emu_test.mjs $B/emu/app.wasm"
     # fm1-base's page with CTL-1's bits, its worklet with the parts resample (in time at 48 kHz) and midi, and CTL-1's keys
     run emu-page node tests/host/emu_page_test.mjs $B/emu
 else
-    echo "  skip emu (no emcc)"
+    echo "  skip emu (no Zig or no Node: base/tools/setup_toolchain.sh --only zig,node)"
 fi
 for s in tests/scenarios/*.ctl; do
     n=$(basename "$s" .ctl)

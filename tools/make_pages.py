@@ -146,7 +146,7 @@ def main(pkg, version, out):
                                     .replace("__REPO__", REPO), encoding="utf-8")
     emu = SRC / "app" / "build" / "emu"
     if not (emu / "app.wasm").exists():
-        raise SystemExit("no app/build/emu/app.wasm: run ./build.sh --web (needs Emscripten)")
+        raise SystemExit("no app/build/emu/app.wasm: run ./build.sh --web (needs Zig: base/tools/setup_toolchain.sh --only zig)")
     if not (emu / "reader" / "words.js").exists() or not (emu / "reader" / "espeak" / "espeak.wasm").exists():
         raise SystemExit("no app/build/emu/reader/: the emulator's screen reader comes from fm1-reader "
                          "(./build.sh --web copies it from an fm1-reader checkout beside this one, or set FM1_READER)")

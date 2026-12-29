@@ -607,7 +607,7 @@ CTL-1 is free software under the Mozilla Public License 2.0. If you share a chan
 also share the source of the files you changed.
 
 - The platform (the hardware layer, USB, update loader, installer and storage) is
-  [fm1-base](https://github.com/charlesvestal/fm1-base) on [felucca-bsp](https://github.com/hugelton/felucca-bsp).
+  [fm1-base](https://github.com/tidelands/fm1-base) on [felucca-bsp](https://github.com/hugelton/felucca-bsp).
   It comes from **Felucca** by Leo Kuroshita (Hügelton Instruments), by way of
   [X0X](https://charlesvestal.github.io/fm1-x0x/) and [FoMni-1](https://charlesvestal.github.io/fm1-fomni/).
   The top bar and knob row come from X0X.

@@ -49,7 +49,7 @@ Bluetooth.
 
 ## Building and testing
 
-CTL-1 is an app on [fm1-base](https://github.com/charlesvestal/fm1-base) (`base/`, a git submodule); clone with
+CTL-1 is an app on [fm1-base](https://github.com/tidelands/fm1-base) (`base/`, a git submodule); clone with
 `--recursive`. The toolchain and prerequisites are in [BUILDING.md](BUILDING.md):
 
 ```
@@ -71,7 +71,7 @@ the Bluetooth button, Connect); the Setup page shows the stack's log, which surv
 ## Credits
 
 The platform (hardware layer, USB, update loader, storage, installer, Bluetooth) is
-[fm1-base](https://github.com/charlesvestal/fm1-base) on [felucca-bsp](https://github.com/hugelton/felucca-bsp),
+[fm1-base](https://github.com/tidelands/fm1-base) on [felucca-bsp](https://github.com/hugelton/felucca-bsp),
 from [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments), by way of
 [X0X](https://github.com/charlesvestal/fm1-x0x) and [FoMni-1](https://github.com/charlesvestal/fm1-fomni);
 the top bar and knob row are X0X's. Bluetooth runs on JieLi's Bluetooth libraries (Apache-2.0). The General MIDI sounds are Sonivox EAS (Apache-2.0). The Euclidean
