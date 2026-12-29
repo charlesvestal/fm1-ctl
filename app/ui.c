@@ -71,7 +71,7 @@ static const uint8_t BLACK_K[11] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 enum { KM_NONE, KM_NOTES, KM_ARP };    /* what a held key did: sent notes, gave them to the arpeggiator */
 static struct {
     uint8_t view;
-    uint8_t setup_pg;                  /* Setup's pages (SELECT): 0 the settings, 1 Touch, 2 Bluetooth */
+    uint8_t setup_pg;                  /* Setup's pages (SELECT): 0 the settings, then SP_* */
     uint8_t last_vel;                  /* the last note's velocity from the keys (Touch shows it) */
     uint8_t track;                     /* the sequencer track the Sequencer page edits */
     uint32_t btn, keys;
@@ -94,6 +94,8 @@ static struct {
     char last[24];                     /* the last message played here, in words */
     char msg[2][24];
     uint32_t msg_until;
+    int8_t rel[8];                     /* relative controllers: each knob's last step on this bank, 0 = none yet
+                                        * (4..7: the SMK-37's KNOB 5-8) */
     int8_t touched;                    /* the knob turned last (0..3), shown bright for a moment */
     uint32_t touch_until;
     uint32_t frame;
@@ -363,14 +365,27 @@ static void panic(void)
     put_s(ui.last, "All notes off");
 }
 
+/* a relative controller: v steps (-63..63, not 0), coded as cc_mode says. Not to the onboard synth, which would
+ * take it as a value */
+static void cc_rel(uint32_t num, int v)
+{
+    uint32_t a = (uint32_t)(v < 0 ? -v : v), x;
+    x = proj.cc_mode == CCM_TWOS ? (uint32_t)v & 127u : proj.cc_mode == CCM_SIGN ? (v < 0 ? 64u : 0u) | a
+                                                                              : (uint32_t)(64 + v);
+    send(pkt3(0xB0u | proj.chan, num, x), TO_USB | TO_BLE | TO_NOSYNTH);
+    put_u(put_s(put_u(put_s(ui.last, "CC "), num), v < 0 ? " -" : " +"), a);
+}
 /* MIDI in: forwarded (USB -> BLE, BLE -> USB, TRS -> both), noted for the lights; clock and
  * start / stop drive the engine when the clock is external */
 /* a controller heard on the channel: the knobs set to it show its value (a device that sends back, as the
  * OXI E16, stays in step). It counts as activity: the autosave waits for the device to rest too (each save stops
- * everything for a moment, and the lights flickered while a device's knob turned) */
+ * everything for a moment, and the lights flickered while a device's knob turned). Relative knobs have no value to
+ * follow: the ones kept for Absolute stay */
 static void follow_cc(uint32_t num, uint32_t v)
 {
     uint32_t b, k;
+    if (proj.cc_mode != CCM_ABS)
+        return;
     for (b = 0; b < NBANKS; b++)
         for (k = 0; k < NKNOBS; k++)
             if (proj.cc[b][k] == num && proj.val[b][k] != v) {
@@ -523,7 +538,7 @@ static uint32_t edge_vel(uint32_t k)
 /* what a knob edits: one of these */
 enum { K_VAL0, K_VAL1, K_VAL2, K_VAL3, K_CC0, K_CC1, K_CC2, K_CC3, K_ROOT, K_SCALE, K_VEL, K_HUMAN,
        K_AMODE, K_ARATE, K_AOCT, K_ARP, K_STEPS, K_HITS, K_ROT, K_NOTE, K_CLOCK, K_SEQCH, K_MASTER, K_GLOW,
-       K_TEMPO, K_SOUND, K_SNDIN, K_TOUCH, K_CURVE, K_ATM, K_ATS, K_DEV, K_BT,
+       K_TEMPO, K_SOUND, K_SNDIN, K_TOUCH, K_CURVE, K_ATM, K_ATS, K_DEV, K_BT, K_CCMODE,
        K_EXTRA_VAL0, K_EXTRA_VAL1, K_EXTRA_VAL2, K_EXTRA_VAL3,
        K_EXTRA_CC0, K_EXTRA_CC1, K_EXTRA_CC2, K_EXTRA_CC3, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
@@ -538,7 +553,15 @@ static const uint8_t TOUCH_KNOB[4] = {K_TOUCH, PLAT_SMK37 ? K_NONE : K_CURVE,
                                       PLAT_SMK37 ? K_NONE : K_ATM, PLAT_SMK37 ? K_NONE : K_ATS};
 /* Setup's third page (FM1B_BLE): a Bluetooth MIDI device (FM1B_BLE_CENTRAL), and Bluetooth on or off */
 static const uint8_t BT_KNOB[4] = {FM1B_BLE_CENTRAL ? K_DEV : K_NONE, K_NONE, K_NONE, K_BT};
-#define SETUP_PAGES (FM1B_BLE ? 3 : 2)
+/* its last page, Knobs: what the knobs' controllers send */
+static const uint8_t CC_KNOB[4] = {K_CCMODE, K_NONE, K_NONE, K_NONE};
+enum { SP_TOUCH = 1, SP_BT = FM1B_BLE ? 2 : 255, SP_CC = FM1B_BLE ? 3 : 2, SETUP_PAGES };
+/* a knob that sends a controller: which (0..7), or -1. rel_knob: sending steps, not a value */
+static int val_knob(int k)
+{
+    return k <= K_VAL3 ? k - K_VAL0 : k >= K_EXTRA_VAL0 && k <= K_EXTRA_VAL3 ? k - K_EXTRA_VAL0 + 4 : -1;
+}
+static int rel_knob(int k) { return proj.cc_mode != CCM_ABS && val_knob(k) >= 0; }
 /* Bluetooth in a word, for the ports, Setup and a screen reader: "off" (by the player), "stopped" (after a crash:
  * SAVE starts it), "starting", "failed", "connected" (a computer, or a device), "ready" */
 static int bt_stopped(void) { return FM1B_BLE && !proj.ble_off && plat_ble_state() == BLE_OFF; }
@@ -571,8 +594,10 @@ static int view_knob(int i)
 #endif
     if (fx_cc())
         return K_CC0 + i;
-    if (ui.view == V_SETUP && ui.setup_pg == 2)   /* (a device only while Bluetooth runs) */
+    if (ui.view == V_SETUP && ui.setup_pg == SP_BT)   /* (a device only while Bluetooth runs) */
         return i == 0 && (proj.ble_off || plat_ble_state() != BLE_READY) ? K_NONE : BT_KNOB[i];
+    if (ui.view == V_SETUP && ui.setup_pg == SP_CC)
+        return CC_KNOB[i];
     if (ui.view == V_SETUP && ui.setup_pg)
         return TOUCH_KNOB[i];
     return VIEW_KNOB[ui.view][i];
@@ -583,6 +608,8 @@ static void track_name(int n, char *b);
 
 static int knob_get(int k)
 {
+    if (rel_knob(k))
+        return ui.rel[val_knob(k)];
 #if PLAT_SMK37
     if (k >= K_EXTRA_VAL0 && k <= K_EXTRA_VAL3)
         return proj.smk.val[proj.bank][k - K_EXTRA_VAL0];
@@ -619,12 +646,18 @@ static int knob_get(int k)
     case K_ATS: return proj.at_sens;
     case K_DEV: return btdev_pick();
     case K_BT: return !proj.ble_off;
+    case K_CCMODE: return proj.cc_mode;
     default: return 0;
     }
 }
 static void knob_range(int k, int *lo, int *hi)
 {
     *lo = 0;
+    if (rel_knob(k)) {                   /* steps: what every encoding holds */
+        *lo = -63;
+        *hi = 63;
+        return;
+    }
     if (k >= K_EXTRA_VAL0 && k <= K_EXTRA_VAL3) {
         *hi = 127;
         return;
@@ -649,6 +682,7 @@ static void knob_range(int k, int *lo, int *hi)
     case K_CLOCK: *hi = NCLK - 1; break;
     case K_SEQCH: *hi = 15; break;
     case K_GLOW: *hi = 2; break;
+    case K_CCMODE: *hi = NCCM - 1; break;
     case K_NOTE: case K_VAL0: case K_VAL1: case K_VAL2: case K_VAL3: *hi = 127; break;
     default: *hi = 119; break;           /* controller numbers, MASTER */
     }
@@ -658,7 +692,7 @@ static void knob_name(int k, char *b)
     static const char *const N[] = {"Root", "Scale", "Velocity", "Humanize", "Mode", "Rate", "Octaves", "Arp",
                                     "Steps", "Hits", "Rotate", "Note", "Clock", "Seq ch", "MASTER", "Glow",
                                     "Tempo", "Sound", "MIDI in", "Velocity", "Curve", "Aftertouch", "AT sens", "Device",
-                                    "Bluetooth"};
+                                    "Bluetooth", "CC mode"};
     if (k <= K_VAL3)
         put_u(put_s(b, "CC "), proj.cc[proj.bank][k - K_VAL0]);
     else if (k <= K_CC3)
@@ -674,10 +708,19 @@ static void knob_name(int k, char *b)
     else
         b[0] = 0;
 }
+static const char *const CCM_NAME[NCCM] = {"Absolute", "Rel 2's", "Rel sign", "Rel 64"};
 static void knob_text(int k, char *b)
 {
     int v = knob_get(k);
+    if (rel_knob(k)) {                   /* the last step; none yet: what the knob does */
+        if (v)
+            put_u(put_s(b, v < 0 ? "-" : "+"), (uint32_t)(v < 0 ? -v : v));
+        else
+            put_s(b, "+/-");
+        return;
+    }
     switch (k) {
+    case K_CCMODE: put_s(b, CCM_NAME[v]); break;
     case K_ROOT: put_s(b, NOTE_NAME[v]); break;
     case K_SCALE: put_s(b, SCALE_NAME[v]); break;
     case K_AMODE: put_s(b, ARP_NAME[v]); break;
@@ -736,11 +779,24 @@ static void track_regen(void)
     t->pat = euclid(t->steps, t->hits, t->rot);
 }
 
+static void rel_clear(void) { memset(ui.rel, 0, sizeof ui.rel); }
 static void knob_set(int k, int v)
 {
     int lo, hi;
     knob_range(k, &lo, &hi);
     v = v < lo ? lo : v > hi ? hi : v;
+    if (rel_knob(k)) {                   /* v steps: sent every time, nothing to save */
+        int i = val_knob(k);
+        ui.rel[i] = (int8_t)v;
+#if PLAT_SMK37
+        if (v && i >= 4)
+            cc_rel(proj.smk.cc[proj.bank][i - 4], v);
+        else
+#endif
+        if (v)
+            cc_rel(proj.cc[proj.bank][i & 3], v);
+        return;
+    }
     if (v == knob_get(k))
         return;
 #if PLAT_SMK37
@@ -783,6 +839,7 @@ static void knob_set(int k, int v)
         case K_SEQCH: engine_panic(); proj.seq_ch = (uint8_t)v; break;
         case K_MASTER: proj.master_cc = (uint8_t)v; ui.master_sent = -1; break;
         case K_GLOW: proj.glow = (uint8_t)v; break;
+        case K_CCMODE: proj.cc_mode = (uint8_t)v; rel_clear(); break;
         case K_SOUND:
             if (!v)
                 gm_panic();
@@ -832,12 +889,16 @@ static int32_t accel(int role, int32_t s, int range)
     return s * (int32_t)m;
 }
 
+/* a knob turned: s steps from its value, or the steps themselves */
+static void knob_turn(int k, int32_t s) { knob_set(k, (rel_knob(k) ? 0 : knob_get(k)) + s); }
+
 /* ------------------------------------------------------------ buttons --- */
 static void set_view(int v)
 {
     if (v == V_SEQ || ui.view == V_SEQ)
         all_keys_up();                   /* the keys change meaning */
     ui.view = (uint8_t)v;
+    rel_clear();
     ui.touched = -1;
 }
 
@@ -859,6 +920,7 @@ static void bank_to(int b)                     /* the knob bank, with a word on 
 {
     char t[2] = {(char)('A' + b), 0};
     proj.bank = (uint8_t)b;
+    rel_clear();
     say_as("KNOB BANK", t, 0);                  /* a screen reader hears the page: the bank, its knobs */
     ui.touched = -1;
     mark_dirty();
@@ -949,12 +1011,12 @@ static void button_up(int b)
     case B_SAVE:
         if (ui.save_long)
             break;                       /* held: started Bluetooth, no save */
-        if (ui.view == V_SETUP && ui.setup_pg == 2 && bt_stopped()) {   /* stopped after a crash: start it */
+        if (ui.view == V_SETUP && ui.setup_pg == SP_BT && bt_stopped()) {   /* stopped after a crash: start it */
             plat_ble_start();
             say("BLUETOOTH", "STARTING");
             break;
         }
-        if (FM1B_BLE_CENTRAL && ui.view == V_SETUP && ui.setup_pg == 2 && plat_ble_state() == BLE_READY &&
+        if (FM1B_BLE_CENTRAL && ui.view == V_SETUP && ui.setup_pg == SP_BT && plat_ble_state() == BLE_READY &&
             !proj.ble_off) {                                                /* a device: connect, or let it go */
             int ev = btdev_save();
             say(btdev_word(ev), ev == BTDEV_NO_DEVICE ? 0 : btdev_name());
@@ -1242,7 +1304,7 @@ static void input(void)
             if (ui.btn >> B_FX & 1u)
                 ui.fx_used = 1;
             k = view_knob((int)i);
-            knob_set(k, knob_get(k) + accel(role, e, fx_cc() ? 119 : 127));
+            knob_turn(k, accel(role, e, fx_cc() ? 119 : 127));
             ui.touched = (int8_t)i;
             ui.touch_until = plat_ms() + 1200u;
             ui.act_t = plat_ms();
@@ -1265,7 +1327,7 @@ static void input(void)
             k = view_knob((int)i);
             if (k != K_NONE) {
                 knob_range(k, &lo, &hi);
-                knob_set(k, knob_get(k) + accel(EN_K1 + (int)i, e, hi - lo));
+                knob_turn(k, accel(EN_K1 + (int)i, e, hi - lo));
             }
             ui.touched = (int8_t)i;
             ui.touch_until = plat_ms() + 1200u;
@@ -1770,12 +1832,32 @@ static void draw_bt(void)
         cv_text(10, 61, &FONT_XS, "Put the device in pairing mode.", K_DIM);
 }
 
+/* Setup's Knobs page: what one step up and one step down send in the mode chosen */
+static void draw_cc(void)
+{
+    static const char *const T[NCCM][3] = {
+        {"Absolute", "Sends the knob's value, 0 to 127.", ""},
+        {"Relative, 2's complement", "One step up sends 1, down sends 127.", "Quick turns send bigger steps."},
+        {"Relative, sign bit", "One step up sends 1, down sends 65.", "Quick turns send bigger steps."},
+        {"Relative, offset 64", "One step up sends 65, down sends 63.", "Quick turns send bigger steps."}};
+    cv_text(10, 2, &FONT_S, T[proj.cc_mode][0], K_TEXT);
+    cv_text(10, 26, &FONT_XS, T[proj.cc_mode][1], K_DIM);
+    cv_text(10, 42, &FONT_XS, T[proj.cc_mode][2], K_DIM);
+    cv_text(10, 66, &FONT_XS, "Pick the mode your software expects.", K_DIM);
+    if (proj.cc_mode != CCM_ABS)
+        cv_text(10, 82, &FONT_XS, "The onboard sounds ignore relative CCs.", K_DIM);
+}
+
 static void draw_setup(void)                     /* the settings below; what the ports have carried here */
 {
     char t[40], *b;
     int32_t y = 24;
-    if (ui.setup_pg == 2) {
+    if (ui.setup_pg == SP_BT) {
         draw_bt();
+        return;
+    }
+    if (ui.setup_pg == SP_CC) {
+        draw_cc();
         return;
     }
     if (ui.setup_pg) {
@@ -1850,12 +1932,14 @@ static void draw_main(void)
     if (ui.view == V_SOUND)
         h = hash(hash(h, gm_voices | proj.sound << 8 | proj.in_mute << 12 | (uint32_t)gm_program[proj.chan] << 16),
                  plat_cpu_pct());
-    if (ui.view == V_SETUP && ui.setup_pg == 2) {
+    if (ui.view == V_SETUP && ui.setup_pg == SP_BT) {
         char name[21];
         int k, rssi = 0;
         h = hash(h, (uint32_t)plat_ble_device() | (uint32_t)proj.ble_off << 4 | (uint32_t)btdev_pick() << 8);
         for (k = 0; k < 4 && plat_ble_found(k, name, &rssi); k++)
             h = hash(hash_s(h, name), (uint32_t)bt_bars(rssi));
+    } else if (ui.view == V_SETUP && ui.setup_pg == SP_CC) {
+        h = hash(h, 0x100u | proj.cc_mode);
     } else if (ui.view == V_SETUP && ui.setup_pg) {
         uint32_t k, top = 0;
         for (k = 0; k < NKEYS; k++)
@@ -1935,8 +2019,10 @@ static void knob_tag(char *t, int *dots, int *cur)
         *dots = NTRACKS;
         *cur = ui.track;
     } else if (ui.view == V_SETUP) {
-        if (ui.setup_pg == 2)
+        if (ui.setup_pg == SP_BT)
             put_s(t, "BLUETOOTH");
+        else if (ui.setup_pg == SP_CC)
+            put_s(t, "KNOBS");
         else if (ui.setup_pg)
             put_s(t, "TOUCH");
         *dots = SETUP_PAGES;
@@ -1964,7 +2050,7 @@ static void footer_text(const char **a, const char **b, const char **c)
     case V_SEQ: *a = "WHITE: STEPS"; *b = PLAT_SMK37 ? "< >, BLACK 1-4: TRACK" : "SELECT, BLACK 1-4: TRACK"; *c = "5-8: MUTE"; break;
     case V_SOUND: *a = PLAT_SMK37 ? "PATCH, < >: SOUND" : "PRESETS: THE SOUND"; *b = PLAT_SMK37 ? "FADER 4: VOLUME" : "MASTER: VOLUME"; break;
     default:
-        if (ui.setup_pg == 2) {
+        if (ui.setup_pg == SP_BT) {
             *a = PLAT_SMK37 ? "< >: SETUP" : "SELECT: SETUP";
             if (bt_stopped())
                 *b = "SAVE: START BLUETOOTH";
@@ -1972,6 +2058,11 @@ static void footer_text(const char **a, const char **b, const char **c)
                 *b = "KNOB 1: A DEVICE";
                 *c = btdev_busy() ? "SAVE: DISCONNECT" : "SAVE: CONNECT";
             }
+            break;
+        }
+        if (ui.setup_pg == SP_CC) {
+            *a = PLAT_SMK37 ? "< >: SETUP" : "SELECT: SETUP";
+            *b = "KNOB 1: CC MODE";
             break;
         }
         if (ui.setup_pg) {
@@ -1988,7 +2079,7 @@ static void footer_text(const char **a, const char **b, const char **c)
 static int knob_switch(int k)                    /* a few named positions: pips, not an arc */
 {
     return k == K_ARP || k == K_CLOCK || k == K_GLOW || k == K_SOUND || k == K_SNDIN || k == K_AOCT ||
-           k == K_TOUCH || k == K_ATM || k == K_BT;
+           k == K_TOUCH || k == K_ATM || k == K_BT || k == K_CCMODE;
 }
 
 static void draw_knobs(void)
@@ -2003,7 +2094,7 @@ static void draw_knobs(void)
     for (i = 0; i < 4; i++)
         h = hash(hash(h, (uint32_t)knob_get(view_knob((int)i))), proj.cc[proj.bank][i]);
     h = hash(hash(h, (uint32_t)now_touch), (uint32_t)plat_ble_state() | proj.scale << 4);
-    if (ui.view == V_SETUP && ui.setup_pg == 2)   /* the Device knob names what the scan finds */
+    if (ui.view == V_SETUP && ui.setup_pg == SP_BT)   /* the Device knob names what the scan finds */
         h = hash(h, (uint32_t)plat_ble_device() | (uint32_t)btdev_count() << 4 | (uint32_t)view_knob(0) << 8);
     if (h == ui.sig[2])
         return;
@@ -2043,7 +2134,10 @@ static void draw_knobs(void)
         v = knob_get(k);
         knob_name(k, t);
         text_c(cx, vc(&FONT_XS, 13, 10), &FONT_XS, t, hot ? K_TEXT : K_DIM);
-        if (knob_switch(k)) {                    /* its positions as pips */
+        if (rel_knob(k)) {                       /* no value to show: the way it last turned, down or up */
+            cv_round(cx - 13, 33, 12, 9, 3, v < 0 ? (hot ? K_HOT : K_COOL) : K_LINE);
+            cv_round(cx + 1, 33, 12, 9, 3, v > 0 ? (hot ? K_HOT : K_COOL) : K_LINE);
+        } else if (knob_switch(k)) {                    /* its positions as pips */
             int n = hi - lo + 1, q, pw = 6, gap = 2, w0 = n * (pw + gap) - gap;
             for (q = 0; q < n; q++)
                 cv_round(cx - w0 / 2 + q * (pw + gap), 33, pw, 9, 2, q == v - lo ? (hot ? K_HOT : K_COOL) : K_LINE);
@@ -2187,18 +2281,39 @@ static int sp_cc(uint32_t n)                     /* "CC 74 cutoff"; 1 if it has 
         }
     return 0;
 }
+static const char *const CCM_SAID[NCCM] = {"absolute", "relative, 2's complement", "relative, sign bit",
+                                             "relative, offset 64"};
+static void sp_rel(int v)                        /* a relative controller: its last step */
+{
+    if (!v) {
+        sp_cat(" relative");
+        return;
+    }
+    sp_cat(v < 0 ? " down " : " up ");
+    sp_num((uint32_t)(v < 0 ? -v : v));
+}
 static void sp_knob(int k)                       /* a knob's readout: its name, then its value */
 {
     char t[24];
     int v = knob_get(k), d;
 #if PLAT_SMK37
     if (k >= K_EXTRA_VAL0 && k <= K_EXTRA_VAL3) {
+        if (rel_knob(k)) {
+            sp_cc(proj.smk.cc[proj.bank][k - K_EXTRA_VAL0]);
+            sp_rel(v);
+            return;
+        }
         sp_cat(sp_cc(proj.smk.cc[proj.bank][k - K_EXTRA_VAL0]) ? " " : " value ");
         sp_num((uint32_t)v);
         return;
     }
 #endif
     if (k <= K_VAL3) {
+        if (rel_knob(k)) {
+            sp_cc(proj.cc[proj.bank][k - K_VAL0]);
+            sp_rel(v);
+            return;
+        }
         sp_cat(sp_cc(proj.cc[proj.bank][k - K_VAL0]) ? " " : " value ");
         sp_num((uint32_t)v);
         return;
@@ -2217,6 +2332,7 @@ static void sp_knob(int k)                       /* a knob's readout: its name, 
     switch (k) {
     case K_CC0: case K_CC1: case K_CC2: case K_CC3:
     case K_EXTRA_CC0: case K_EXTRA_CC1: case K_EXTRA_CC2: case K_EXTRA_CC3: sp_cc((uint32_t)v); return;
+    case K_CCMODE: sp_cat(CCM_SAID[v]); return;
     case K_SCALE: sp_cat(SCALE_SAID[v]); return;
     case K_CLOCK: sp_cat(CLOCK_SAID[v]); return;
     case K_TOUCH: sp_cat(v ? "from the keys" : "fixed"); return;
@@ -2267,7 +2383,7 @@ static void sp_page(void)
         sp_cat(t);
         return;
     }
-    if (ui.view == V_SETUP && ui.setup_pg == 2) {
+    if (ui.view == V_SETUP && ui.setup_pg == SP_BT) {
         int d = plat_ble_device();
         sp_cat("Bluetooth page");
         if (proj.ble_off || plat_ble_state() != BLE_READY) {
@@ -2288,6 +2404,10 @@ static void sp_page(void)
             sp_num((uint32_t)btdev_count());
             sp_cat(btdev_count() == 1 ? " device found" : " devices found");
         }
+        return;
+    }
+    if (ui.view == V_SETUP && ui.setup_pg == SP_CC) {
+        sp_cat("Knobs page");
         return;
     }
     if (ui.view == V_SETUP && ui.setup_pg) {
@@ -2373,7 +2493,7 @@ static void sp_screen(int all)
         sp_cat(proj.in_mute ? ". It plays the keys, not MIDI in" : ". It plays the keys and MIDI in");
         break;
     case V_SETUP:
-        if (ui.setup_pg == 2)
+        if (ui.setup_pg == SP_BT || ui.setup_pg == SP_CC)
             break;
         if (ui.setup_pg) {
             if (!touch_live)
@@ -2649,6 +2769,12 @@ static void speak_dump(void)
             sp_print("WHERE", sp_buf);
         }
     proj = keep;
+    ui.view = V_PLAY;                                 /* relative controllers: the page, every step */
+    proj.cc_mode = CCM_TWOS;
+    rel_clear();
+    sp_dump_page();
+    rel_clear();
+    proj = keep;
     ui.view = V_SEQ;                                  /* the steps: none, all, muted */
     for (x = 0; x < 3; x++) {
         proj.trk[0].pat = x == 1 ? 0xFFFFu : 0u;
@@ -2658,7 +2784,7 @@ static void speak_dump(void)
     }
     proj = keep;
     ui.view = V_SETUP;                                /* the Touch page: off, on with a velocity */
-    ui.setup_pg = 1;
+    ui.setup_pg = SP_TOUCH;
     for (x = 0; x < 2; x++) {
         proj.touch = (uint8_t)x;
         touch_apply();
@@ -2761,7 +2887,7 @@ void ui_frame(void)
 static void dev_scan(void)
 {
     int ev;
-    btdev_page(ui.view == V_SETUP && ui.setup_pg == 2 && !proj.ble_off);
+    btdev_page(ui.view == V_SETUP && ui.setup_pg == SP_BT && !proj.ble_off);
     while ((ev = btdev_event()) != BTDEV_NONE)
         if (ev == BTDEV_CONNECTED || ev == BTDEV_NO_ANSWER || ev == BTDEV_LOST)
             say(btdev_word(ev), btdev_name());

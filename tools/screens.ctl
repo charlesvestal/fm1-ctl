@@ -73,7 +73,13 @@ ble connect
 turn SELECT 1
 wait 1300
 shot screen-bt.png
-turn SELECT -2
+# Knobs: relative controllers
+turn SELECT 1
+spin K1 1
+wait 300
+shot screen-knobs.png
+spin K1 -1
+turn SELECT -3
 # ENV tapped twice: sustain locked
 tap HOME
 wait 1300

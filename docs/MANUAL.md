@@ -133,7 +133,7 @@ The drawing at the top shows every control. Here they are in more detail.
 | Keys | Play notes, chromatic from F3. With a scale, the white keys play its notes and the black keys its chords. On the Sequencer page, they edit the steps instead |
 | OCT− / OCT+ | Move the keys an octave down or up, from −3 to +3 |
 | KNOB 1–4 | Set the four values at the bottom of the screen. On the Play page, they send four controllers |
-| SELECT | Steps through the current page's own pages: the knob banks on Play, the tracks on the Sequencer, Touch on Setup |
+| SELECT | Steps through the current page's own pages: the knob banks on Play, the tracks on the Sequencer, Touch, Bluetooth and Knobs on Setup |
 | ALGORITHM | Sets the MIDI channel, 1 to 16 |
 | PRESETS | Sends a program change, 1 to 128, and the FM-1's own sound follows it |
 | MASTER | Sets the volume of the FM-1's sound, or sends a controller (Sound page) |
@@ -168,7 +168,7 @@ Each page has its own button, and that button lights while you're on the page.
 - The status line shows the lowest key's note, then "ARP" or "LATCH" while the arpeggiator is on,
   "SUSTAIN" (or "SUS LOCK") and "MOD". On the right is the program, by name.
 - On the knob row's rule, a tag says what the knobs edit ("BANK A", "KEYS", "TRACK 2"…). Dots beside it
-  stand for the four banks on Play, the four tracks on the Sequencer and Setup's two pages. Under it are
+  stand for the four banks on Play, the four tracks on the Sequencer and Setup's four pages. Under it are
   KNOB 1–4, each with its name, a dial and its value. A setting with only a few positions shows a row of
   pips instead of a dial. The one you turned last stands out for a moment.
 - The footer says what the page's buttons and keys do.
@@ -225,6 +225,10 @@ reach it first.
 ![Bank A: CC numbers: Knob 1 #74, Knob 2 #71, Knob 3 #2 (highlighted), Knob 4 #7](img/screen-cc.png "FX held: the bank's controller numbers")
 
 Turn a knob slowly to move one step a click. Turn it quickly to move up to six.
+
+The knobs send absolute values at first, from 0 to 127. If your software or synth takes relative
+controllers, you can have them send steps up and down instead. For details, see
+[Knobs](#knobs).
 
 ---
 
@@ -424,6 +428,32 @@ synth, a pedal or a controller.
 Everything CTL-1 plays goes to the device and to a connected computer alike. Turn KNOB 4 to switch
 Bluetooth off or on. CTL-1 starts with it the way you left it.
 
+### Knobs
+
+Use the Knobs page to choose what KNOB 1–4 send on the Play page. To open it, turn SELECT three times on
+the Setup page (twice in the USB version, which has no Bluetooth page).
+
+![The Knobs page: Relative, 2's complement; one step up sends 1, down sends 127; CC mode Rel 2's](img/screen-knobs.png "The Knobs page: relative controllers")
+
+KNOB 1 sets the CC mode, for all four banks:
+
+| CC mode | One step up sends | One step down sends | Also called |
+|---|---|---|---|
+| Absolute | the knob's value | the knob's value | |
+| Rel 2's | 1 | 127 | two's complement |
+| Rel sign | 1 | 65 | sign bit, signed bit |
+| Rel 64 | 65 | 63 | binary offset |
+
+With a relative mode, a knob never reaches an end, and it never makes a parameter jump. Pick the same
+mode in your software. If a parameter leaps to one end or only moves one way, try another mode.
+
+- The Play page shows each knob's last step, such as +1 or -3, because your software holds the value.
+- Quick turns send bigger steps.
+- The FM-1's own sounds ignore relative controllers.
+- MASTER always sends absolute values. On the SMK-37, KNOB 5–8 follow the CC mode, and the faders stay
+  absolute.
+- The values from Absolute are kept, and come back when you switch to it again.
+
 ---
 
 ## 13. MIDI
@@ -564,6 +594,7 @@ small RP2040 board wired to the USB lines.
 | Setup, Touch | Curve | −5 – +5 | 0 |
 | Setup, Touch | Aftertouch | Off, Poly, Channel | Poly |
 | Setup, Touch | AT sens | −5 – +5 | 0 |
+| Setup, Knobs | CC mode | Absolute, Rel 2's, Rel sign, Rel 64 | Absolute |
 | ALGORITHM | Channel | 1–16 | 1 |
 | PRESETS | Program | 1–128 | 1 (Acoustic Grand) |
 | OCT− / OCT+ | Octave | −3 – +3 | 0 |

@@ -1,7 +1,7 @@
 # CTL-1 for the M-VAVE FM-1
 
 CTL-1 turns the M-VAVE FM-1 into a MIDI controller. The keys play notes, with velocity and aftertouch read
-from the keys themselves, in any scale with its chords under the black keys; the knobs send controllers in four banks; an arpeggiator and a four-track
+from the keys themselves, in any scale with its chords under the black keys; the knobs send controllers in four banks, absolute or relative; an arpeggiator and a four-track
 Euclidean drum sequencer run on its clock. Everything goes out over USB and Bluetooth, MIDI from the TRS jack
 is passed along, and the FM-1 plays it all on its own General MIDI sounds too, so it works with nothing connected.
 

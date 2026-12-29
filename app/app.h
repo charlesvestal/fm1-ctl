@@ -39,6 +39,10 @@ typedef struct {
     uint8_t mute, rsv;
 } track_t;
 
+/* the knobs' controllers: the value 0..127, or the steps turned (relative) in one of three encodings:
+ * two's complement (+1 = 1, -1 = 127), sign bit (1, 65), offset 64 (65, 63) */
+enum { CCM_ABS, CCM_TWOS, CCM_SIGN, CCM_OFS, NCCM };
+
 typedef struct {
     uint32_t magic, format;
     uint8_t chan;                        /* MIDI channel 0..15 (shown 1..16) */
@@ -65,7 +69,8 @@ typedef struct {
     int8_t vel_curve;                    /* -5..+5: the velocity curve, 0 as measured (+ harder to reach 127) */
     int8_t at_sens;                      /* -5..+5: how far a lean goes for full aftertouch, 0 as measured */
     uint8_t ble_off;                     /* Bluetooth switched off (Setup, Bluetooth page); 0, the default: on */
-    uint8_t rsv[9];                      /* room to grow */
+    uint8_t cc_mode;                     /* CCM_*: what the knobs' controllers send; 0, the default: absolute */
+    uint8_t rsv[8];                      /* room to grow */
 #if PLAT_SMK37
     struct {
         uint32_t magic;

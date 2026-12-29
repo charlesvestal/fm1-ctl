@@ -4,7 +4,7 @@
  * its commands, a reboot and the screen reader's dump. The keys' readings: fm1-base's lib/touch.c.
  *
  * Ctl's checks: voices sound view setup_pg touch last_vel at chan vel octave program synth_program dirty sustain
- * sus_lock playing bank tempo arp scale track patN muteN ccN valN, and clocks_out notes_out notes_on (since the
+ * sus_lock playing bank tempo arp scale track patN muteN cc_mode ccN valN, and clocks_out notes_out notes_on (since the
  * script's last "out"). Its command: fixed (Touch off: the keys at the fixed velocity, no aftertouch; Touch is on
  * by default, and scenarios about the notes tap too quickly to be sensed). */
 
@@ -95,6 +95,8 @@ int app_expect(const char *what, int *got)
         g = out_count(1);
     else if (!strcmp(what, "notes_on"))
         g = out_count(2);
+    else if (!strcmp(what, "cc_mode"))   /* CCM_* */
+        g = proj.cc_mode;
     else if (!strncmp(what, "cc", 2))    /* ccN: knob N's controller number */
         g = proj.cc[proj.bank][atoi(what + 2) & 3];
     else if (!strncmp(what, "val", 3))   /* valN: knob N's value */
