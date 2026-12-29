@@ -398,8 +398,9 @@ sends.
 - Where you press matters as much as how hard. Press near the bottom edge of a key and it plays softer
   than in the middle, on every key. It's the most reliable way to play quietly.
 - The keys sense in two zones. F3 to C5 read how hard the key lands, with the widest range, and sense
-  aftertouch too. The top seven keys read it another way. Their soft end is narrower, firm presses all
-  come out near the top, and they have no aftertouch.
+  aftertouch too. The top seven keys read it another way, and they have no aftertouch.
+- From F3 to C5, the hard end adjusts to how firmly you play. If you change from firm to light playing, give it
+  a few notes to follow.
 - A note plays about 5 ms after the key goes down, once its velocity is read.
 - Aftertouch counts from where the key comes to rest after the note, so a key you only hold sends
   nothing. Press harder to send more, and ease off to send less.

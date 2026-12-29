@@ -523,15 +523,13 @@ static void touch_events(void)
     pressure();
 }
 
-/* a key without a converter (or every key, Touch off): the velocity at its contact */
+/* a key without a converter (the top row, whose press touch_keys held back until it was read), or every key, Touch
+ * off: its velocity */
 static uint32_t edge_vel(uint32_t k)
 {
-    uint32_t v;
-    if (touch_live && proj.touch && (v = touch_vel_contact(k)) != 0) {
-        ui.last_vel = (uint8_t)v;
-        return v;
-    }
-    return proj.vel;
+    if (!touch_live || !proj.touch)
+        return proj.vel;
+    return ui.last_vel = touch_vel(k);
 }
 
 /* ------------------------------------------------------------ values --- */
@@ -1231,6 +1229,14 @@ static void input(void)
     (void)keys;
     smk_input();
 #else
+    if (touch_live) {                    /* the top row's presses with their velocity, ~3 ms later (every pass, so
+                                          * a key held across pages is not pressed again; the Sequencer edits at once) */
+        uint32_t t = touch_keys(), top = 0;
+        for (i = 0; i < NKEYS; i++)
+            top |= (uint32_t)!touch_sensed(i) << i;
+        if (ui.view != V_SEQ)
+            keys = (keys & ~top) | (t & top);
+    }
     ch = keys ^ ui.keys;                 /* keys first: a note is the most urgent thing here */
     ui.keys = keys;
     for (i = 0; i < NKEYS; i++)
