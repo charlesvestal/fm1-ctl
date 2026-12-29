@@ -94,7 +94,7 @@ said CC 74 cutoff down 1
 tap GLO
 turn SELECT 3
 wait 300
-said Knobs page: CC mode relative, offset 64
+said Knobs page: CC mode relative 3
 spin K1 -3
 wait 300
 said CC mode absolute

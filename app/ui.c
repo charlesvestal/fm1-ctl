@@ -708,7 +708,7 @@ static void knob_name(int k, char *b)
     else
         b[0] = 0;
 }
-static const char *const CCM_NAME[NCCM] = {"Absolute", "Rel 2's", "Rel sign", "Rel 64"};
+static const char *const CCM_NAME[NCCM] = {"Absolute", "Relative 1", "Relative 2", "Relative 3"};
 static void knob_text(int k, char *b)
 {
     int v = knob_get(k);
@@ -1835,17 +1835,18 @@ static void draw_bt(void)
 /* Setup's Knobs page: what one step up and one step down send in the mode chosen */
 static void draw_cc(void)
 {
-    static const char *const T[NCCM][3] = {
-        {"Absolute", "Sends the knob's value, 0 to 127.", ""},
-        {"Relative, 2's complement", "One step up sends 1, down sends 127.", "Quick turns send bigger steps."},
-        {"Relative, sign bit", "One step up sends 1, down sends 65.", "Quick turns send bigger steps."},
-        {"Relative, offset 64", "One step up sends 65, down sends 63.", "Quick turns send bigger steps."}};
-    cv_text(10, 2, &FONT_S, T[proj.cc_mode][0], K_TEXT);
-    cv_text(10, 26, &FONT_XS, T[proj.cc_mode][1], K_DIM);
-    cv_text(10, 42, &FONT_XS, T[proj.cc_mode][2], K_DIM);
-    cv_text(10, 66, &FONT_XS, "Pick the mode your software expects.", K_DIM);
+    static const char *const T[NCCM][4] = {
+        {"Absolute", "Knobs send 0 to 127.", "For relative CCs, turn KNOB 1.", ""},
+        {"Relative 1", "Up: 1    Down: 127", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 2."},
+        {"Relative 2", "Up: 1    Down: 65", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 3."},
+        {"Relative 3", "Up: 65    Down: 63", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 1."}};
+    const char *const *t = T[proj.cc_mode];
+    cv_text(10, 2, &FONT_B, t[0], K_TEXT);
+    cv_text(10, 24, &FONT_XS, t[1], K_TEXT);
+    cv_text(10, 46, &FONT_XS, t[2], K_DIM);
+    cv_text(10, 62, &FONT_XS, t[3], K_DIM);
     if (proj.cc_mode != CCM_ABS)
-        cv_text(10, 82, &FONT_XS, "The onboard sounds ignore relative CCs.", K_DIM);
+        cv_text(10, 84, &FONT_XS, "For the FM-1's own sounds, use Absolute.", K_DIM);
 }
 
 static void draw_setup(void)                     /* the settings below; what the ports have carried here */
@@ -2281,8 +2282,7 @@ static int sp_cc(uint32_t n)                     /* "CC 74 cutoff"; 1 if it has 
         }
     return 0;
 }
-static const char *const CCM_SAID[NCCM] = {"absolute", "relative, 2's complement", "relative, sign bit",
-                                             "relative, offset 64"};
+static const char *const CCM_SAID[NCCM] = {"absolute", "relative 1", "relative 2", "relative 3"};
 static void sp_rel(int v)                        /* a relative controller: its last step */
 {
     if (!v) {

@@ -226,9 +226,7 @@ reach it first.
 
 Turn a knob slowly to move one step a click. Turn it quickly to move up to six.
 
-The knobs send absolute values at first, from 0 to 127. If your software or synth takes relative
-controllers, you can have them send steps up and down instead. For details, see
-[Knobs](#knobs).
+The knobs send values from 0 to 127. To send relative CCs instead, see [Knobs](#knobs).
 
 ---
 
@@ -430,29 +428,29 @@ Bluetooth off or on. CTL-1 starts with it the way you left it.
 
 ### Knobs
 
-Use the Knobs page to choose what KNOB 1–4 send on the Play page. To open it, turn SELECT three times on
-the Setup page (twice in the USB version, which has no Bluetooth page).
+Use this page to choose absolute or relative CCs for KNOB 1–4 on the Play page. Press GLO, then turn
+SELECT three clicks (two in the USB version).
 
-![The Knobs page: Relative, 2's complement; one step up sends 1, down sends 127; CC mode Rel 2's](img/screen-knobs.png "The Knobs page: relative controllers")
+![The Knobs page: Relative 1; Up: 1, Down: 127; Set your software to relative CCs](img/screen-knobs.png "The Knobs page")
 
-KNOB 1 sets the CC mode, for all four banks:
+To use relative CCs:
 
-| CC mode | One step up sends | One step down sends | Also called |
+1. Turn KNOB 1 to **Relative 1**.
+2. In your software, set the controller to relative. If it lists several kinds, use the table to pick the
+   matching one.
+3. Press HOME and turn a knob. If the parameter jumps or goes the wrong way, try Relative 2, then
+   Relative 3.
+
+| CC mode | Up | Down | Name in your software |
 |---|---|---|---|
-| Absolute | the knob's value | the knob's value | |
-| Rel 2's | 1 | 127 | two's complement |
-| Rel sign | 1 | 65 | sign bit, signed bit |
-| Rel 64 | 65 | 63 | binary offset |
+| Absolute | 0–127 | 0–127 | Absolute |
+| Relative 1 | 1 | 127 | Two's complement, 2's comp |
+| Relative 2 | 1 | 65 | Signed bit, sign magnitude |
+| Relative 3 | 65 | 63 | Binary offset |
 
-With a relative mode, a knob never reaches an end, and it never makes a parameter jump. Pick the same
-mode in your software. If a parameter leaps to one end or only moves one way, try another mode.
-
-- The Play page shows each knob's last step, such as +1 or -3, because your software holds the value.
-- Quick turns send bigger steps.
-- The FM-1's own sounds ignore relative controllers.
-- MASTER always sends absolute values. On the SMK-37, KNOB 5–8 follow the CC mode, and the faders stay
-  absolute.
-- The values from Absolute are kept, and come back when you switch to it again.
+- Turn a knob faster for bigger steps.
+- For the FM-1's own sounds, use Absolute.
+- The CC mode applies to all four banks. MASTER is always absolute, and so are the SMK-37's faders.
 
 ---
 
@@ -594,7 +592,7 @@ small RP2040 board wired to the USB lines.
 | Setup, Touch | Curve | −5 – +5 | 0 |
 | Setup, Touch | Aftertouch | Off, Poly, Channel | Poly |
 | Setup, Touch | AT sens | −5 – +5 | 0 |
-| Setup, Knobs | CC mode | Absolute, Rel 2's, Rel sign, Rel 64 | Absolute |
+| Setup, Knobs | CC mode | Absolute, Relative 1, Relative 2, Relative 3 | Absolute |
 | ALGORITHM | Channel | 1–16 | 1 |
 | PRESETS | Program | 1–128 | 1 (Acoustic Grand) |
 | OCT− / OCT+ | Octave | −3 – +3 | 0 |
