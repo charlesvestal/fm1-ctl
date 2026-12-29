@@ -1838,8 +1838,8 @@ static void draw_cc(void)
     static const char *const T[NCCM][4] = {
         {"Absolute", "Knobs send 0 to 127.", "For relative CCs, turn KNOB 1.", ""},
         {"Relative 1", "Up: 1    Down: 127", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 2."},
-        {"Relative 2", "Up: 1    Down: 65", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 3."},
-        {"Relative 3", "Up: 65    Down: 63", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 1."}};
+        {"Relative 2", "Up: 65    Down: 63", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 3."},
+        {"Relative 3", "Up: 1    Down: 65", "Set your software to relative CCs.", "Wrong direction or jumps? Use Relative 1."}};
     const char *const *t = T[proj.cc_mode];
     cv_text(10, 2, &FONT_B, t[0], K_TEXT);
     cv_text(10, 24, &FONT_XS, t[1], K_TEXT);

@@ -48,19 +48,19 @@ spin K1 1
 expect cc0 75
 spin K1 -1
 release FX
-# sign bit
+# offset 64
 tap GLO
 spin K1 1
 expect cc_mode 2
 tap HOME
 out
 spin K1 1
-expect_out USB B0 4A 01
-spin K1 -1
 expect_out USB B0 4A 41
+spin K1 -1
+expect_out USB B0 4A 3F
 spin K1 -100
-expect_out USB B0 4A 7F
-# offset 64, kept over a restart
+expect_out USB B0 4A 01
+# sign bit, kept over a restart
 tap GLO
 spin K1 5
 expect cc_mode 3
@@ -70,11 +70,11 @@ expect cc_mode 3
 wait 1500
 out
 spin K1 1
-expect_out USB B0 4A 41
-spin K1 -1
-expect_out USB B0 4A 3F
-spin K1 -100
 expect_out USB B0 4A 01
+spin K1 -1
+expect_out USB B0 4A 41
+spin K1 -100
+expect_out USB B0 4A 7F
 # the screen reader
 wait 200
 listen

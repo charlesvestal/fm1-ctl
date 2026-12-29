@@ -445,8 +445,8 @@ To use relative CCs:
 |---|---|---|---|
 | Absolute | 0–127 | 0–127 | Absolute |
 | Relative 1 | 1 | 127 | Two's complement, 2's comp |
-| Relative 2 | 1 | 65 | Signed bit, sign magnitude |
-| Relative 3 | 65 | 63 | Binary offset |
+| Relative 2 | 65 | 63 | Binary offset |
+| Relative 3 | 1 | 65 | Signed bit, sign magnitude |
 
 - Turn a knob faster for bigger steps.
 - For the FM-1's own sounds, use Absolute.

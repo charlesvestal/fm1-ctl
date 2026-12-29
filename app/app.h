@@ -40,8 +40,8 @@ typedef struct {
 } track_t;
 
 /* the knobs' controllers: the value 0..127, or the steps turned (relative) in one of three encodings:
- * two's complement (+1 = 1, -1 = 127), sign bit (1, 65), offset 64 (65, 63) */
-enum { CCM_ABS, CCM_TWOS, CCM_SIGN, CCM_OFS, NCCM };
+ * two's complement (+1 = 1, -1 = 127), offset 64 (65, 63), sign bit (1, 65): REAPER's Relative 1, 2, 3 */
+enum { CCM_ABS, CCM_TWOS, CCM_OFS, CCM_SIGN, NCCM };
 
 typedef struct {
     uint32_t magic, format;
